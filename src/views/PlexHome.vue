@@ -101,7 +101,7 @@
         >
           <v-container class="fill-height">
             <v-row
-              dense
+              density="compact"
               justify="center"
               align="center"
             >

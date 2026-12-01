@@ -224,11 +224,11 @@ export const createState = ({ hostPersistence } = {}) => {
       ? media.guid.toLowerCase() : null;
     let sameItemViewer;
     for (const [id, user] of users) {
-      if (!['playing', 'paused'].includes(user.state) || !user.media) continue;
-      const sameLocalItem = user.media.machineIdentifier === media.machineIdentifier
+      const sameLocalItem = user.media?.machineIdentifier === media.machineIdentifier
         && user.media.ratingKey != null && String(user.media.ratingKey) === String(media.ratingKey);
-      const sameGuid = sharedGuid && typeof user.media.guid === 'string' && user.media.guid.toLowerCase() === sharedGuid;
-      if (sameLocalItem || sameGuid) {
+      const sameGuid = sharedGuid && typeof user.media?.guid === 'string'
+        && user.media.guid.toLowerCase() === sharedGuid;
+      if ((sameLocalItem || sameGuid) && ['playing', 'paused'].includes(user.state)) {
         if (user.state === departingHost.state) return id;
         sameItemViewer ??= id;
       }
