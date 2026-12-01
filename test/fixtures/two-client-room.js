@@ -23,6 +23,8 @@ store.commit('plexservers/ADD_PLEX_SERVER', {
   clientIdentifier: id,
   name: `${role} library`,
   libraries: { 1: { size: 1 } },
+  productVersion: '1.0 (fixture)',
+  owned: true,
   chosenConnection: { uri: `${globalThis.location.origin}/${id}` },
 });
 const router = createRouter({
@@ -48,8 +50,8 @@ const playHost = async () => {
 };
 createApp({
   render: () => h(VApp, null, () => h(VMain, null, () => [
-    h('output', { id: 'members' }, Object.keys(store.state.synclounge.users).length.toString()),
-    h('output', { id: 'notice' }, store.state.snackbarMessage.text),
+    h('output', { id: 'members', hidden: true }, Object.keys(store.state.synclounge.users).length.toString()),
+    h('output', { id: 'notice', hidden: true }, store.state.snackbarMessage.text),
     role === 'host' && h('button', { onClick: playHost }, 'Play local movie'),
     h(RouterView),
   ])),
