@@ -85,6 +85,35 @@ test('a guest retries an unshared movie using an alternate copy while the host k
     await retry.click();
     await expect(b.locator('#notice')).toHaveText('Synced');
     await expect.poll(() => b.locator('video').evaluate((v) => v.currentTime)).toBeGreaterThan(before);
+    const controls = () => b.locator('.shaka-video-container').evaluate((player) => {
+      const video = player.querySelector('video');
+      const bar = player.querySelector('input.shaka-seek-bar');
+      const clock = player.querySelector('.shaka-current-time').textContent;
+      const seconds = clock.split('/')[0].trim().split(':').reduce((total, unit) => total * 60 + Number(unit), 0);
+      return {
+        shown: player.querySelector('.shaka-controls-container').hasAttribute('shown'),
+        clock,
+        seconds,
+        media: video.currentTime,
+        duration: video.duration,
+        thumb: bar.valueAsNumber,
+        maximum: Number(bar.max),
+      };
+    });
+    const initialControls = await controls();
+    // Shaka pauses its 125 ms UI timer when controls are hidden; revealing
+    // them refreshes the timeline. Visible controls should settle without input.
+    if (!initialControls.shown) await b.locator('.shaka-video-container').hover();
+    let visibleControls;
+    await expect.poll(async () => {
+      visibleControls = await controls();
+      if (!visibleControls.shown) return Infinity;
+      return Math.max(
+        Math.abs(visibleControls.seconds - visibleControls.media),
+        Math.abs(visibleControls.thumb - visibleControls.media),
+        Math.abs(visibleControls.maximum - visibleControls.duration),
+      );
+    }, { message: 'Shaka clock, seek thumb and range should reflect the decoded video' }).toBeLessThan(1.5);
     const [hostTime, guestTime] = await Promise.all([a, b].map((page) => page.locator('video').evaluate((v) => {
       if (v.paused || v.seeking || v.readyState < 2) throw new Error('Decoder stalled');
       return v.currentTime;
@@ -95,7 +124,7 @@ test('a guest retries an unshared movie using an alternate copy while the host k
     expect(hostEvents).toEqual([]);
     await testInfo.attach('room-timelines.json', {
       body: JSON.stringify({
-        hostBefore: before, hostAfter: hostTime, guestAfter: guestTime, hostEvents,
+        hostBefore: before, hostAfter: hostTime, guestAfter: guestTime, hostEvents, initialControls, visibleControls,
       }),
       contentType: 'application/json',
     });
