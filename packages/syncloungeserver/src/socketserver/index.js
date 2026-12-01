@@ -19,6 +19,7 @@ const socketServer = ({
   base_url: baseUrl, static_path: staticPath, port, ping_interval: pingInterval = 10000,
   ping_timeout: pingTimeout = 10000, preStaticInjection, trust_proxy: trustProxy,
   onRoomMediaUpdate, authentication, room_state_path: roomStatePath,
+  listen_host: listenHost,
   socket_max_connections: maxConnections = 512,
   socket_max_per_ip: maxPerIp = 32,
   socket_max_pending_auth: maxPending = 32,
@@ -172,7 +173,7 @@ const socketServer = ({
   router.ready = new Promise((resolve, reject) => {
     const handleStartupError = (error) => reject(error);
     server.once('error', handleStartupError);
-    server.listen(port, () => {
+    server.listen(port, listenHost, () => {
       server.off('error', handleStartupError);
       const address = server.address();
       console.log('SyncLounge Server successfully started on port', address.port);

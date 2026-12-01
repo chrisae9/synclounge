@@ -57,7 +57,7 @@ const fixture = async (options = {}) => {
     file,
     join: async (username, token, extra = {}) => {
       const socket = io(url, {
-        transports: ['websocket'], reconnection: false, auth: { reconnectToken: token },
+        transports: ['websocket'], forceNew: true, reconnection: false, auth: { reconnectToken: token },
       });
       clients.push(socket);
       let reconnectToken;
