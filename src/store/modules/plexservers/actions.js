@@ -180,45 +180,38 @@ export default {
   FIND_BEST_MEDIA_MATCH: async ({ getters, dispatch }, hostTimeline) => {
     const { signal } = hostTimeline;
     throwIfAborted(signal);
-    // If we have access the same server, play same content
-    if (getters.IS_PLEX_SERVER_ENABLED(hostTimeline.machineIdentifier)) {
+    const open = async (machineIdentifier, ratingKey, preferredIndex = 0) => {
       try {
-        const metadata = await dispatch('FETCH_PLEX_METADATA', {
-          signal,
-          ratingKey: hostTimeline.ratingKey,
-          machineIdentifier: hostTimeline.machineIdentifier,
-        });
-
-        return {
-          ...metadata,
-          mediaIndex: hostTimeline.mediaIndex,
-        };
-      } catch (e) {
+        const metadata = await dispatch('FETCH_PLEX_METADATA', { signal, ratingKey, machineIdentifier });
         throwIfAborted(signal);
-        console.warn('Error fetching metadata for same media as host', e);
+        const versions = metadata?.Media || [];
+        const index = versions[preferredIndex]?.Part?.length
+          ? preferredIndex : versions.findIndex((version) => version.Part?.length);
+        return index >= 0 ? { ...metadata, mediaIndex: index } : null;
+      } catch {
+        throwIfAborted(signal);
+        return null;
       }
+    };
+
+    const hostServer = hostTimeline.machineIdentifier;
+    if (getters.GET_ENABLED_PLEX_SERVER_IDS.includes(hostServer) && hostTimeline.ratingKey != null) {
+      const exact = await open(hostServer, hostTimeline.ratingKey, hostTimeline.mediaIndex);
+      if (exact) return exact;
     }
 
     const results = await dispatch('SEARCH_ENABLED_PLEX_SERVERS', { query: hostTimeline.title, signal });
     throwIfAborted(signal);
-    if (results.length <= 0) {
-      return null;
+    const candidates = results.map((result) => ({ result, score: scoreMedia(result, hostTimeline) }))
+      .filter(({ result, score }) => score > 0 && !(result.machineIdentifier === hostServer
+        && String(result.ratingKey) === String(hostTimeline.ratingKey)))
+      .sort((a, b) => b.score - a.score);
+    for (const { result } of candidates) {
+      // eslint-disable-next-line no-await-in-loop -- Stop as soon as an accessible copy opens.
+      const match = await open(result.machineIdentifier, result.ratingKey);
+      if (match) return match;
     }
-
-    const bestResult = results
-      .map((result) => ({
-        result,
-        score: scoreMedia(result, hostTimeline),
-      }))
-      .reduce((prev, current) => (prev.score > current.score ? prev : current)).result;
-
-    const metadata = await dispatch('FETCH_PLEX_METADATA', {
-      signal,
-      ratingKey: bestResult.ratingKey,
-      machineIdentifier: bestResult.machineIdentifier,
-    });
-
-    return metadata;
+    return null;
   },
 
   FETCH_ON_DECK: async ({ dispatch }, {

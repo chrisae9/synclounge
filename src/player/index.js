@@ -22,13 +22,15 @@ export const isBuffering = () => getPlayer()?.isBuffering();
 
 export const isPlaying = () => !isPaused() && !isBuffering();
 
-export const getCurrentTime = () => getPlayer()?.getMediaElement().currentTime;
+export const getCurrentTime = () => getPlayer()?.getMediaElement()?.currentTime;
 
-export const getCurrentTimeMs = () => (getPlayer()?.getMediaElement().currentTime ?? 0) * 1000;
+export const getCurrentTimeMs = () => (getPlayer()?.getMediaElement()?.currentTime ?? 0) * 1000;
 
 export const getDurationMs = () => {
-  const { duration } = getPlayer().getMediaElement();
-  if (!Number.isNaN(duration)) {
+  const media = getPlayer()?.getMediaElement();
+  if (!media) return 0;
+  const { duration } = media;
+  if (Number.isFinite(duration)) {
     cachedDuration = duration * 1000;
   }
   return cachedDuration;
@@ -81,7 +83,7 @@ export const isTimeInBufferedRange = (timeMs) => {
   return false;
 };
 
-export const isMediaElementAttached = () => getRawPlayer()?.getMediaElement != null;
+export const isMediaElementAttached = () => Boolean(getPlayer()?.getMediaElement?.());
 
 export const addEventListener = (...args) => getRawPlayer().addEventListener(...args);
 

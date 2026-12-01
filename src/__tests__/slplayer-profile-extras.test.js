@@ -2,6 +2,7 @@ import {
   describe, it, expect, vi,
 } from 'vitest';
 import slplayerGetters from '@/store/modules/slplayer/getters';
+import mutations from '@/store/modules/slplayer/mutations';
 
 vi.mock('@/utils/mediasupport', () => ({
   isVideoSupported: vi.fn(({ codec }) => codec !== 'vp9'),
@@ -23,6 +24,30 @@ describe('slplayer Plex profile extras', () => {
     expect(params.maxVideoBitrate).toBe(bitrate ?? undefined);
     if (bitrate === null) expect(params).not.toHaveProperty('videoResolution');
   });
+
+  it.each([[null, 8000], [20000, 8000], [4000, 4000]])(
+    'limits video-quota recovery with a %s personal limit and drops it on the next item',
+    (selected, expectedLimit) => {
+      const state = { videoQuotaFallback: true };
+      const root = { 'settings/GET_SLPLAYERQUALITY': selected, 'plex/GET_PLEX_BASE_PARAMS': () => ({}) };
+      const getters = {
+        GET_STREAMING_PROTOCOL: 'dash',
+        GET_HEVC_VIDEO_STREAM: { codec: 'hevc' },
+        GET_CAN_DIRECT_STREAM_HEVC_VIDEO: true,
+      };
+      getters.GET_FORCE_TRANSCODE = slplayerGetters.GET_FORCE_TRANSCODE(state, getters, {}, root);
+      getters.GET_SHOULD_FORCE_VIDEO_TRANSCODE = slplayerGetters.GET_SHOULD_FORCE_VIDEO_TRANSCODE(state, getters);
+      expect(slplayerGetters.GET_DECISION_AND_START_PARAMS(state, getters, {}, root)).toMatchObject({
+        directStream: 0, directPlay: 0, videoCodec: 'h264', audioCodec: 'aac', maxVideoBitrate: expectedLimit,
+      });
+      const profile = slplayerGetters.GET_PLEX_PROFILE_EXTRAS(state, getters, {}, root);
+      expect(profile).toContain(`value=${expectedLimit}&replace=true`);
+      expect(profile).not.toContain('videoCodec=hevc');
+      mutations.SET_MEDIA_INDEX(state, 0);
+      expect(state.videoQuotaFallback).toBe(false);
+      expect(root['settings/GET_SLPLAYERQUALITY']).toBe(selected);
+    },
+  );
 
   it('uses Plex Web-style DASH profile extras for browser-supported HEVC playback', () => {
     const getters = {

@@ -1,5 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
+import { isSyncPreset } from './validation';
+
 export const createState = ({ hostPersistence } = {}) => {
   const rooms = new Map();
   // Map from socket id to room name
@@ -76,7 +78,7 @@ export const createState = ({ hostPersistence } = {}) => {
     userRoomData.state = state;
     // Adjust time by sender's latency
     userRoomData.time = state === 'playing'
-      ? time + getSocketLatency(socketId)
+      ? time + getSocketLatency(socketId) * playbackRate
       : time;
     userRoomData.duration = duration;
     userRoomData.playbackRate = playbackRate;
@@ -133,7 +135,7 @@ export const createState = ({ hostPersistence } = {}) => {
     rooms.set(id, {
       isPartyPausingEnabled: claim?.isPartyPausingEnabled ?? isPartyPausingEnabled,
       isAutoHostEnabled: claim?.isAutoHostEnabled ?? isAutoHostEnabled,
-      syncPreset: ['strict', 'balanced', 'relaxed'].includes(claim?.syncPreset)
+      syncPreset: isSyncPreset(claim?.syncPreset)
         ? claim.syncPreset : 'balanced',
       hostId,
       users: new Map(),
@@ -208,7 +210,31 @@ export const createState = ({ hostPersistence } = {}) => {
 
   const isRoomEmpty = (roomId) => getRoomSize(roomId) <= 0;
 
-  const getAnySocketIdInRoom = (roomId) => rooms.get(roomId).users.keys().next().value;
+  const getNextHostId = (roomId, departingHost) => {
+    const { users } = rooms.get(roomId);
+    const { media } = departingHost;
+    const firstViewer = users.keys().next().value;
+    if (departingHost.state === 'stopped' || media?.machineIdentifier == null || media.ratingKey == null) {
+      return firstViewer;
+    }
+
+    // Local rating keys only identify media on one server. The canonical Plex
+    // GUID also identifies guests watching their own copy on another server.
+    const sharedGuid = typeof media.guid === 'string' && /^plex:\/\/(?:movie|episode)\/[a-f\d]{24}$/i.test(media.guid)
+      ? media.guid.toLowerCase() : null;
+    let sameItemViewer;
+    for (const [id, user] of users) {
+      const sameLocalItem = user.media?.machineIdentifier === media.machineIdentifier
+        && user.media.ratingKey != null && String(user.media.ratingKey) === String(media.ratingKey);
+      const sameGuid = sharedGuid && typeof user.media?.guid === 'string'
+        && user.media.guid.toLowerCase() === sharedGuid;
+      if ((sameLocalItem || sameGuid) && ['playing', 'paused'].includes(user.state)) {
+        if (user.state === departingHost.state) return id;
+        sameItemViewer ??= id;
+      }
+    }
+    return sameItemViewer ?? firstViewer;
+  };
 
   const makeUserHost = (socketId, { preserveRecovery = false } = {}) => {
     getUserRoom(socketId).hostId = socketId;
@@ -306,7 +332,7 @@ export const createState = ({ hostPersistence } = {}) => {
     doesSocketHaveRtt,
     formatUserData,
     generateAndSetSocketLatencySecret,
-    getAnySocketIdInRoom,
+    getNextHostId,
     getHealth,
     getJoinedUserCount,
     getJoinData,

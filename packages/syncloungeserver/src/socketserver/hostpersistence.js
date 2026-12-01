@@ -5,6 +5,8 @@ import {
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { isSyncPreset } from './validation';
+
 const TTL_MS = 24 * 60 * 60 * 1000;
 const RECOVERY_MS = 60000;
 const MAX_ROOMS = 2048;
@@ -45,7 +47,7 @@ export const createHostPersistence = (filePath, now = Date.now) => {
           && record.recoveryUntil > now()));
     }).slice(-MAX_ROOMS).map(([roomId, record]) => [roomId, {
       ...record,
-      syncPreset: ['strict', 'balanced', 'relaxed'].includes(record.syncPreset)
+      syncPreset: isSyncPreset(record.syncPreset)
         ? record.syncPreset : 'balanced',
     }]);
   }

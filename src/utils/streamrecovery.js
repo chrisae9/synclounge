@@ -29,7 +29,7 @@ export default function createStreamRecovery({ maxAttempts = 3, windowMs = 60000
       lastErrorAt = null;
       notified = false;
     },
-    run(task, exhausted) {
+    run(task, exhausted, { retry = true } = {}) {
       const now = Date.now();
       if (lastErrorAt !== null && now - lastErrorAt >= windowMs && !active) {
         attempts = 0;
@@ -44,7 +44,7 @@ export default function createStreamRecovery({ maxAttempts = 3, windowMs = 60000
         // Defer callbacks until the operation and its shared promise are installed.
         await Promise.resolve();
         try {
-          while (attempts < maxAttempts) {
+          while (retry && attempts < maxAttempts) {
             throwIfAborted(signal);
             const delay = delayMs * (2 ** attempts);
             attempts += 1;

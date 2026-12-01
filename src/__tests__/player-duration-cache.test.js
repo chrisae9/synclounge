@@ -2,7 +2,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  destroy, getDurationMs, load, unload,
+  destroy, getDurationMs, getCurrentTimeMs, isMediaElementAttached, load, unload,
 } from '@/player';
 
 const playerState = vi.hoisted(() => ({
@@ -24,6 +24,13 @@ describe('player duration cache', () => {
   beforeEach(() => {
     playerState.overlay = null;
     playerState.player = null;
+  });
+
+  it('treats a Shaka player awaiting attachment as having no timeline', () => {
+    playerState.player = { getMediaElement: () => null };
+    expect(isMediaElementAttached()).toBe(false);
+    expect(getCurrentTimeMs()).toBe(0);
+    expect(getDurationMs()).toBe(0);
   });
 
   it('clears the previous media duration when the player is destroyed', async () => {

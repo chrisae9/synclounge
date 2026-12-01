@@ -1,0 +1,21 @@
+/* Google Material Icons v145, distributed under /licenses/material-icons.txt. */
+@font-face {
+  font-family: 'Material Icons';
+  src: url('../fonts/material-icons-v145.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
+.material-icons {
+  font-family: 'Material Icons';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}

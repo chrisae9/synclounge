@@ -174,3 +174,22 @@ it('automatically activates an update whose download finishes on an idle entry s
   serviceWorker.dispatchEvent(new Event('controllerchange'));
   expect(win.location.reload).toHaveBeenCalledTimes(1);
 });
+
+it('defers an automatic reload if the connection drops during worker activation', async () => {
+  const {
+    registration, serviceWorker, win, nav,
+  } = setup({ canAutoUpdate: () => true });
+  await Promise.resolve();
+  registration.waiting = { postMessage: vi.fn() };
+  win.dispatchEvent(new Event('focus'));
+  expect(registration.waiting.postMessage).toHaveBeenCalledTimes(1);
+  registration.waiting = null;
+  nav.onLine = false;
+  win.dispatchEvent(new Event('offline'));
+  serviceWorker.dispatchEvent(new Event('controllerchange'));
+  expect(win.location.reload).not.toHaveBeenCalled();
+  expect(pwaState.updateAvailable).toBe(true);
+  nav.onLine = true;
+  win.dispatchEvent(new Event('online'));
+  expect(win.location.reload).toHaveBeenCalledTimes(1);
+});

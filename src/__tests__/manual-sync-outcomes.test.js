@@ -81,6 +81,58 @@ describe('manual sync outcomes and real player button feedback', () => {
     expect(context.getters.GET_SYNC_CANCEL_TOKEN).toBeNull();
   });
 
+  it.each([true, false])('opens an unloaded host movie on explicit sync (available=%s)', async (available) => {
+    const { context, actions } = await setup();
+    const media = { machineIdentifier: 'unshared-server', ratingKey: '10', title: 'Host movie' };
+    context.getters.GET_HOST_USER.media = media;
+    context.rootGetters = {
+      'plexclients/IS_THIS_MEDIA_PLAYING': () => false,
+      'settings/GET_AUTOPLAY': false,
+    };
+    const normal = context.dispatch.getMockImplementation();
+    context.dispatch.mockImplementation((type, payload) => {
+      if (type === 'plexservers/FIND_BEST_MEDIA_MATCH') return available ? media : null;
+      return normal(type, payload);
+    });
+    const result = await actions.MANUAL_SYNC(context, { notify: true });
+    const calls = context.dispatch.mock.calls.map(([type]) => type);
+    if (available) {
+      expect(result.status).toBe('success');
+      const lookup = calls.indexOf('plexservers/FIND_BEST_MEDIA_MATCH');
+      expect(lookup).toBeGreaterThanOrEqual(0);
+      expect(calls.indexOf('PLAY_MEDIA_AND_SYNC_TIME')).toBeGreaterThan(lookup);
+      expect(calls.indexOf('plexclients/SYNC')).toBeGreaterThan(calls.indexOf('PLAY_MEDIA_AND_SYNC_TIME'));
+    } else {
+      expect(result.status).toBe('failure');
+      expect(calls).not.toContain('plexclients/SYNC');
+      expect(feedback(context)[0].text).toContain('share the movie');
+    }
+  });
+
+  it('times out an unresponsive Plex lookup and ignores a late match', async () => {
+    vi.useFakeTimers();
+    try {
+      const { context, actions } = await setup();
+      const media = { machineIdentifier: 'server', ratingKey: '10' };
+      context.getters.GET_HOST_USER.media = media;
+      context.rootGetters = { 'plexclients/IS_THIS_MEDIA_PLAYING': () => false };
+      const lookup = deferred();
+      const normal = context.dispatch.getMockImplementation();
+      context.dispatch.mockImplementation((type, payload) => (type === 'plexservers/FIND_BEST_MEDIA_MATCH'
+        ? lookup.promise : normal(type, payload)));
+      const sync = actions.MANUAL_SYNC(context, { notify: true });
+      await vi.advanceTimersByTimeAsync(30001);
+      expect(await sync).toEqual({ status: 'failure' });
+      expect(feedback(context)[0].text).toMatch(/timed out/i);
+      lookup.resolve(media);
+      await Promise.resolve();
+      expect(context.getters.GET_SYNC_CANCEL_TOKEN).toBeNull();
+      expect(context.dispatch.mock.calls.map(([type]) => type)).not.toContain('PLAY_MEDIA_AND_SYNC_TIME');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports failure instead of green success when Plex sync rejects', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { context } = await setup(async () => { throw new Error('Unreachable Plex'); });

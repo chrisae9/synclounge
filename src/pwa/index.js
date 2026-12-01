@@ -33,7 +33,6 @@ export function startPwa({
   pwaState.secure = win.isSecureContext;
   pwaState.ios = /iPad|iPhone|iPod/.test(nav.userAgent)
     || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
-  const onConnection = () => { pwaState.offline = !nav.onLine; };
   const onPrompt = (event) => {
     event.preventDefault();
     installEvent = event;
@@ -45,8 +44,6 @@ export function startPwa({
     installEvent = null;
   };
   const onDisplayMode = () => { pwaState.installed = standalone.matches || nav.standalone === true; };
-  win.addEventListener('online', onConnection);
-  win.addEventListener('offline', onConnection);
   win.addEventListener('beforeinstallprompt', onPrompt);
   win.addEventListener('appinstalled', onInstalled);
   standalone.addEventListener('change', onDisplayMode);
@@ -55,9 +52,10 @@ export function startPwa({
   let installing;
   let autoReady = false;
   reloadApp = () => win.location.reload();
+  const safeToReload = () => autoReady && !stopped && nav.onLine && !win.document?.hidden && canAutoUpdate();
   const checkWaiting = (allowAutomatic = false) => {
     pwaState.updateAvailable = !!registration?.waiting || pendingReload;
-    if (!allowAutomatic || !autoReady || stopped || !nav.onLine || win.document?.hidden || !canAutoUpdate()) return;
+    if (!allowAutomatic || !safeToReload()) return;
     if (pendingReload) {
       pendingReload = false;
       reloadApp();
@@ -77,13 +75,19 @@ export function startPwa({
   const onControllerChange = () => {
     if (reloadOnUpdate) {
       reloadOnUpdate = false;
-      if (automaticUpdate && !canAutoUpdate()) {
+      if (automaticUpdate && !safeToReload()) {
         pendingReload = true;
         pwaState.updateAvailable = true;
       } else reloadApp();
       automaticUpdate = false;
     }
   };
+  const onConnection = () => {
+    pwaState.offline = !nav.onLine;
+    if (nav.onLine) checkWaiting(true);
+  };
+  win.addEventListener('online', onConnection);
+  win.addEventListener('offline', onConnection);
   const onResume = () => {
     if (win.document?.hidden) return;
     checkWaiting(true);

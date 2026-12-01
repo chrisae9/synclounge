@@ -1,3 +1,5 @@
+import { plexMediaGuid } from '../plexservers/mediascoring';
+
 const MAX_PREVIEW_STRING_LENGTH = 500;
 const MAX_PREVIEW_POSTER_URL_LENGTH = 2048;
 const MAX_PREVIEW_YEAR = 9999;
@@ -51,6 +53,8 @@ export default {
     ? {
       title: getters.GET_ACTIVE_MEDIA_METADATA.title,
       type: getters.GET_ACTIVE_MEDIA_METADATA.type,
+      year: boundedPreviewYear(getters.GET_ACTIVE_MEDIA_METADATA.year),
+      guid: plexMediaGuid(getters.GET_ACTIVE_MEDIA_METADATA.guid),
       grandparentTitle: getters.GET_ACTIVE_MEDIA_METADATA.grandparentTitle,
       parentTitle: getters.GET_ACTIVE_MEDIA_METADATA.parentTitle,
       ratingKey: getters.GET_ACTIVE_MEDIA_METADATA.ratingKey,

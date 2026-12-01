@@ -16,3 +16,7 @@ Failures include the seed, step, and fault number. This is synthetic decoder cov
 The development UI preview includes sample viewers seven seconds ahead and two seconds behind. Both use signed labels without enabling advanced controls:
 
 ![Synthetic participant status preview](images/sync-status-preview.png)
+
+The browser suite also plays a local two-scene DASH fixture. It injects a video buffer quota error while paused and playing, verifies the replacement stream request, and samples a decoded pixel from the expected scene. Run it with `npm run test:browser -- playback-recovery.spec.js`.
+
+Run `npm run test:browser -- two-client-room.spec.js` to exercise a host and guest in isolated browser contexts with a local room server. The guest starts without library access, retries after a matching copy becomes available, and joins the host’s position. The test also checks the host’s video element for unexpected pauses and seeks.

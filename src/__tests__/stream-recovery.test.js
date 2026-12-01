@@ -58,7 +58,7 @@ vi.mock('@/utils/deferredpromise', () => ({
 }));
 
 const {
-  setCurrentTimeMs, isPaused, isCasting,
+  setCurrentTimeMs, getCurrentTimeMs, load, isPaused, isCasting,
 } = await import('@/player');
 
 vi.mock('@/utils/streamrecovery', async (importOriginal) => {
@@ -69,6 +69,10 @@ vi.mock('@/utils/streamrecovery', async (importOriginal) => {
 describe('stream recovery fault injection', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    let currentTimeMs = 123000;
+    getCurrentTimeMs.mockImplementation(() => currentTimeMs);
+    load.mockImplementation(async (_url, startTime) => { currentTimeMs = (startTime || 0) * 1000; });
+    setCurrentTimeMs.mockImplementation((time) => { currentTimeMs = time; });
     isPaused.mockReturnValue(false);
     isCasting.mockReturnValue(false);
     const { getMediaElement } = await import('@/player');
@@ -181,8 +185,56 @@ describe('stream recovery fault injection', () => {
   it('restores the saved timestamp after a successful recovery', async () => {
     const context = makeContext();
     await slplayerActions.HANDLE_ERROR(context, error);
-    expect(setCurrentTimeMs).toHaveBeenCalledWith(123000);
+    expect(load).toHaveBeenCalledWith('https://fixture.invalid/video', 123);
+    expect(getCurrentTimeMs()).toBe(123000);
     expect(context.dispatch).toHaveBeenCalledWith('REFRESH_PLAYER_STATE');
+  });
+
+  it('retries the original error position when Shaka reports readiness at zero after recovery', async () => {
+    let time = 77964;
+    getCurrentTimeMs.mockImplementation(() => time);
+    setCurrentTimeMs.mockImplementation(() => {});
+    load.mockImplementationOnce(async () => { time = 0; })
+      .mockImplementationOnce(async (_url, startTime) => { time = startTime * 1000; });
+    const context = makeContext();
+    const dispatch = context.dispatch.getMockImplementation();
+    context.dispatch.mockImplementation((type, payload) => (type === 'FETCH_PLAYER_CURRENT_TIME_MS_OR_FALLBACK'
+      ? Promise.resolve(time) : dispatch(type, payload)));
+    const result = await slplayerActions.HANDLE_ERROR(context, { detail: { code: 3017, severity: 2, category: 3 } });
+    expect(result).toBe('recovered');
+    expect(load.mock.calls.map(([, startTime]) => startTime)).toEqual([77.964, 77.964]);
+    expect(time).toBe(77964);
+    expect(context.dispatch.mock.calls.filter(([type]) => type === 'REFRESH_PLAYER_STATE')).toHaveLength(1);
+  });
+
+  it('retries video quota exhaustion with smaller segments once per item even after a quiet minute', async () => {
+    vi.useFakeTimers();
+    const context = makeContext();
+    context.state = { videoQuotaFallback: false };
+    const commit = context.commit.getMockImplementation();
+    context.commit.mockImplementation((type, value) => {
+      if (type === 'SET_VIDEO_QUOTA_FALLBACK') context.state.videoQuotaFallback = value;
+      commit(type, value);
+    });
+    const quotaError = {
+      detail: {
+        code: 3017, category: 3, severity: 2, data: ['video'],
+      },
+    };
+    try {
+      const first = slplayerActions.HANDLE_ERROR(context, quotaError);
+      await vi.runAllTimersAsync();
+      expect(await first).toBe('recovered');
+      expect(context.state.videoQuotaFallback).toBe(true);
+      await vi.advanceTimersByTimeAsync(79000);
+      expect(await slplayerActions.HANDLE_ERROR(context, quotaError)).toBe('exhausted');
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(context.dispatch).toHaveBeenCalledWith('DISPLAY_NOTIFICATION', {
+        color: 'error', text: expect.stringContaining('lower quality'),
+      }, { root: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('publishes a progressing room timeline while subtitles remain pending after recovery', async () => {

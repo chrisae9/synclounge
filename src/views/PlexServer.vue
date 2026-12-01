@@ -1,5 +1,20 @@
 <template>
+  <v-alert
+    v-if="!plexServer"
+    type="info"
+    variant="tonal"
+    class="recovery-panel"
+    title="This Plex server is unavailable"
+  >
+    Return to your libraries to see what your Plex account can access.
+    <div class="mt-3">
+      <v-btn :to="linkWithRoom({ name: 'PlexHome' })">
+        Browse libraries
+      </v-btn>
+    </div>
+  </v-alert>
   <v-container
+    v-else
     class="pt-0"
     fluid
   >
@@ -100,9 +115,13 @@ export default {
       'GET_PLEX_SERVER',
     ]),
 
+    plexServer() {
+      return this.GET_PLEX_SERVER(this.machineIdentifier);
+    },
+
     libraries() {
-      return this.GET_PLEX_SERVER(this.machineIdentifier).libraries
-        ? Object.values(this.GET_PLEX_SERVER(this.machineIdentifier).libraries)
+      return this.plexServer?.libraries
+        ? Object.values(this.plexServer.libraries)
           .filter((library) => library.type !== 'artist'
             || library.agent !== 'tv.plex.agents.music')
         : [];
@@ -110,10 +129,11 @@ export default {
   },
 
   watch: {
-    machineIdentifier: {
+    plexServer: {
       handler() {
         this.setupCrumbs();
-        return this.fetchRandomBackground();
+        this.abortRequests();
+        return this.plexServer && this.fetchRandomBackground();
       },
       immediate: true,
     },

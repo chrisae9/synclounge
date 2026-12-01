@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns="urn:mpeg:dash:schema:mpd:2011"
+	xmlns:xlink="http://www.w3.org/1999/xlink"
+	xsi:schemaLocation="urn:mpeg:DASH:schema:MPD:2011 http://standards.iso.org/ittf/PubliclyAvailableStandards/MPEG-DASH_schema_files/DASH-MPD.xsd"
+	profiles="urn:mpeg:dash:profile:isoff-live:2011"
+	type="static"
+	mediaPresentationDuration="PT1M40.0S"
+	maxSegmentDuration="PT4.0S"
+	minBufferTime="PT8.0S">
+	<ProgramInformation>
+	</ProgramInformation>
+	<ServiceDescription id="0">
+	</ServiceDescription>
+	<Period id="0" start="PT0.0S">
+		<AdaptationSet id="0" contentType="video" startWithSAP="1" segmentAlignment="true" bitstreamSwitching="true" frameRate="2/1" maxWidth="160" maxHeight="90" par="16:9">
+			<Representation id="0" mimeType="video/webm" codecs="vp09.00.10.08" bandwidth="32000" width="160" height="90" sar="1:1">
+				<BaseURL>recovery-scenes.webm</BaseURL>
+				<SegmentList timescale="1000000" duration="4000000" startNumber="1">
+					<Initialization range="0-366" />
+					<SegmentURL mediaRange="367-625" />
+					<SegmentURL mediaRange="626-885" />
+					<SegmentURL mediaRange="886-1146" />
+					<SegmentURL mediaRange="1147-1407" />
+					<SegmentURL mediaRange="1408-1673" />
+					<SegmentURL mediaRange="1674-1936" />
+					<SegmentURL mediaRange="1937-2182" />
+					<SegmentURL mediaRange="2183-2428" />
+					<SegmentURL mediaRange="2429-2674" />
+					<SegmentURL mediaRange="2675-2920" />
+					<SegmentURL mediaRange="2921-3166" />
+					<SegmentURL mediaRange="3167-3412" />
+					<SegmentURL mediaRange="3413-3659" />
+					<SegmentURL mediaRange="3660-3907" />
+					<SegmentURL mediaRange="3908-4155" />
+					<SegmentURL mediaRange="4156-4403" />
+					<SegmentURL mediaRange="4404-4652" />
+					<SegmentURL mediaRange="4653-4902" />
+					<SegmentURL mediaRange="4903-5152" />
+					<SegmentURL mediaRange="5153-5402" />
+					<SegmentURL mediaRange="5403-5652" />
+					<SegmentURL mediaRange="5653-5902" />
+					<SegmentURL mediaRange="5903-6152" />
+					<SegmentURL mediaRange="6153-6402" />
+					<SegmentURL mediaRange="6403-6652" />
+				</SegmentList>
+			</Representation>
+		</AdaptationSet>
+	</Period>
+</MPD>

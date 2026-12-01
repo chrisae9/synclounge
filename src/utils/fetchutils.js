@@ -6,6 +6,10 @@ export const makeUrl = (url, params) => {
   return `${url}?${queryStr}`;
 };
 
+const getRequestUrl = (input) => {
+  try { return new URL(input?.url ?? input, globalThis.location?.href); } catch { return null; }
+};
+
 export class PlexAuthError extends Error {
   constructor(status, statusText, url) {
     super(`${status} ${statusText}`);
@@ -18,12 +22,12 @@ export class PlexAuthError extends Error {
 const safeFetch = async (...args) => {
   const response = await fetch(...args);
   if (!response.ok) {
-    const url = typeof args[0] === 'string' ? args[0] : args[0]?.url;
+    const url = getRequestUrl(args[0]);
     console.warn(`HTTP request failed: ${response.status}`);
 
     if ((response.status === 401 || response.status === 403)
-      && url && url.includes('plex.tv')) {
-      throw new PlexAuthError(response.status, response.statusText, url);
+      && (url?.hostname === 'plex.tv' || url?.hostname.endsWith('.plex.tv'))) {
+      throw new PlexAuthError(response.status, response.statusText, `${url.origin}${url.pathname}`);
     }
 
     throw new Error(`${response.status} ${response.statusText}`);
@@ -59,7 +63,7 @@ export const fetchJson = async (url, queryParams, { headers, ...rest } = {}) => 
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`Expected JSON from ${url} but got: ${text.slice(0, 200)}`);
+    throw new Error('The server returned an unreadable response.');
   }
 };
 

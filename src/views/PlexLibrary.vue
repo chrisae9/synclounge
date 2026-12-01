@@ -1,5 +1,20 @@
 <template>
+  <v-alert
+    v-if="!library"
+    type="info"
+    variant="tonal"
+    class="recovery-panel"
+    title="This Plex library is unavailable"
+  >
+    Return to your libraries to see what your Plex account can access.
+    <div class="mt-3">
+      <v-btn :to="linkWithRoom({ name: 'PlexHome' })">
+        Browse libraries
+      </v-btn>
+    </div>
+  </v-alert>
   <v-container
+    v-else
     :style="containerStyle"
     fluid
   >
@@ -227,6 +242,7 @@ import { defineAsyncComponent, markRaw } from 'vue';
 import { mapActions, mapGetters, mapMutations } from 'vuex';
 import { intervalToDuration } from 'date-fns';
 import contentLink from '@/mixins/contentlink';
+import linkWithRoom from '@/mixins/linkwithroom';
 
 export default {
   name: 'PlexLibrary',
@@ -236,7 +252,7 @@ export default {
   },
 
   mixins: [
-    contentLink,
+    contentLink, linkWithRoom,
   ],
 
   props: {
@@ -315,6 +331,7 @@ export default {
       return {
         machineIdentifier: this.machineIdentifier,
         sectionId: this.sectionId,
+        library: this.library,
       };
     },
 
@@ -354,7 +371,7 @@ export default {
 
     library() {
       return this.GET_PLEX_SERVER(this.machineIdentifier)
-        .libraries[this.sectionId.toString()];
+        ?.libraries?.[this.sectionId];
     },
 
     totalItems() {
@@ -377,7 +394,8 @@ export default {
         this.gridSort = 'titleSort';
         this.gridSortDesc = false;
         this.setupCrumbs();
-        return this.fetchRandomBackground();
+        this.abortBackgroundRequests();
+        return this.library && this.fetchRandomBackground();
       },
       immediate: true,
     },
@@ -440,7 +458,7 @@ export default {
       this.SET_ACTIVE_METADATA({
         machineIdentifier: this.machineIdentifier,
         librarySectionID: this.sectionId,
-        librarySectionTitle: this.library.title,
+        librarySectionTitle: this.library?.title,
       });
     },
 
@@ -511,7 +529,7 @@ export default {
     async fetchMoreContent() {
       this.abortChildrenRequests();
 
-      if (this.stopNewContent) {
+      if (this.stopNewContent || !this.library) {
         return;
       }
 

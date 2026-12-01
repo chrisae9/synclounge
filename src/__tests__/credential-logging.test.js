@@ -1,7 +1,7 @@
 import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
-import { PlexAuthError, queryFetch } from '@/utils/fetchutils';
+import { PlexAuthError, fetchJson, queryFetch } from '@/utils/fetchutils';
 import { getRandomRoomId, randomAlphanumericString } from '@/utils/random';
 
 afterEach(() => {
@@ -10,6 +10,21 @@ afterEach(() => {
 });
 
 describe('credential-safe request errors', () => {
+  it('does not classify a media-server permission error as an expired Plex account', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden' }));
+    await expect(queryFetch('https://media.example/library/search', { query: 'plex.tv' }))
+      .rejects.not.toBeInstanceOf(PlexAuthError);
+  });
+
+  it('keeps the request URL and raw malformed response out of error messages', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, text: async () => '<html>SENTINEL_BODY</html>',
+    }));
+    await expect(fetchJson('https://example.com/data?token=SENTINEL_QUERY'))
+      .rejects.toThrow(/^The server returned an unreadable response\.$/);
+  });
+
   it('does not log credentials when a Plex request fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized' }));

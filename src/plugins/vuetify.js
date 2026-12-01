@@ -1,4 +1,5 @@
 import 'vuetify/styles';
+import '@/assets/css/material-icons.css';
 import { createVuetify } from 'vuetify';
 import { aliases, md } from 'vuetify/iconsets/md';
 

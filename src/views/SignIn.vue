@@ -122,7 +122,8 @@ export default {
     }
 
     // Check if we're returning from a Plex auth redirect
-    const savedPin = sessionStorage.getItem(PIN_STORAGE_KEY);
+    let savedPin;
+    try { savedPin = sessionStorage.getItem(PIN_STORAGE_KEY); } catch { /* No readable saved PIN. */ }
     if (savedPin) {
       const parsedPin = parseSavedPlexAuthPin(savedPin);
       if (parsedPin) {
@@ -181,10 +182,15 @@ export default {
       if (!this.plexAuthResponse) return;
 
       // Save the PIN so we can retrieve the token after redirect
-      sessionStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({
-        id: this.plexAuthResponse.id,
-        redirect: this.getSafeRedirect(this.$route.query.redirect || '/'),
-      }));
+      try {
+        sessionStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({
+          id: this.plexAuthResponse.id,
+          redirect: this.getSafeRedirect(this.$route.query.redirect || '/'),
+        }));
+      } catch {
+        this.authSetupError = 'Allow site storage in this browser to continue signing in with Plex.';
+        return;
+      }
 
       const forwardUrl = window.location.origin + this.$route.fullPath;
       const authUrl = this.GET_PLEX_AUTH_URL(this.plexAuthResponse.code, forwardUrl);

@@ -20,7 +20,7 @@ function setup({ failNetwork = false, responseStatus = 200 } = {}) {
       skipWaiting: () => { activated += 1; },
     },
     caches: {
-      open: async () => ({ addAll: async (urls) => added.push(...urls), match: async () => fallback }),
+      open: async () => ({ addAll: async (urls) => added.push(...urls), match: async () => fallback.clone() }),
       keys: async () => ['synclounge-offline-old', '__SL_CACHE_NAME__', 'another-app-cache'],
       delete: async (key) => { removed.push(key); },
     },
@@ -71,6 +71,13 @@ test('room navigation stays live online and falls back only when unreachable', a
   assert.deepEqual(online.added, []);
   const offline = setup({ failNetwork: true });
   assert.equal(await (await offline.fetchEvent('/join/friends')).text(), 'offline screen');
+});
+
+test('offline room navigations accept dots in room names and server hostnames', async () => {
+  const app = setup({ failNetwork: true });
+  await Promise.all(['/join/friends.night', '/room/friends/player/lounge.example'].map(async (url) => {
+    assert.equal(await (await app.fetchEvent(url)).text(), 'offline screen');
+  }));
 });
 
 test('navigation falls back for proxy failures but preserves auth and missing-page responses', async () => {

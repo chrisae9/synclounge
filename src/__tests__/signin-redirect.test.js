@@ -113,3 +113,22 @@ it('shows a recoverable error when sign-in setup fails, and clears it after retr
   expect(context.authSetupError).toBe(null);
   expect(context.plexAuthResponse).toEqual({ id: 'sample', code: 'sample' });
 });
+
+it('explains blocked browser storage and stays on the site when a Plex PIN cannot be saved', () => {
+  const ctx = makeContext('/');
+  vi.stubGlobal('sessionStorage', { setItem() { throw new DOMException('Storage is blocked', 'SecurityError'); } });
+  try {
+    SignIn.methods.signIn.call(ctx);
+    expect(ctx.authSetupError).toContain('site storage');
+    expect(ctx.GET_PLEX_AUTH_URL).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('still obtains a new PIN when reading tab storage is blocked', async () => {
+  const ctx = { fetchInitialAuthCode: vi.fn().mockResolvedValue() };
+  vi.stubGlobal('sessionStorage', { getItem() { throw new DOMException('Storage is blocked', 'SecurityError'); } });
+  try {
+    await SignIn.created.call(ctx);
+    expect(ctx.fetchInitialAuthCode).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});

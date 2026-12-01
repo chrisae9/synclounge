@@ -8,6 +8,7 @@ import modules from './modules';
 import createPersistedState from './persistedState';
 
 const persistedState = createPersistedState({
+  accountPath: 'plex.plexAuthToken',
   paths: [
     'isLibraryListView',
 

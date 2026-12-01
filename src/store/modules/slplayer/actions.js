@@ -158,9 +158,11 @@ export default {
     ...getters.GET_PART_PARAMS,
   }),
 
-  FETCH_PLAYER_CURRENT_TIME_MS_OR_FALLBACK: ({ getters }) => (getters.GET_MASK_PLAYER_STATE
-    ? getters.GET_OFFSET_MS
-    : getCurrentTimeMs() || getters.GET_OFFSET_MS),
+  FETCH_PLAYER_CURRENT_TIME_MS_OR_FALLBACK: ({ getters }) => {
+    if (getters.GET_MASK_PLAYER_STATE || !isMediaElementAttached()) return getters.GET_OFFSET_MS;
+    const time = getCurrentTimeMs();
+    return Number.isFinite(time) ? time : getters.GET_OFFSET_MS;
+  },
 
   SEND_PLEX_DECISION_REQUEST: async ({ getters, commit, dispatch }, { signal, ensureCurrent = () => {} } = {}) => {
     console.debug('SEND_PLEX_DECISION_REQUEST:', getters.GET_DECISION_URL);
@@ -190,6 +192,7 @@ export default {
   },
 
   CHANGE_MAX_VIDEO_BITRATE: async ({ commit, dispatch }, bitrate) => {
+    commit('SET_VIDEO_QUOTA_FALLBACK', false);
     commit('settings/SET_SLPLAYERQUALITY', bitrate, { root: true });
     await dispatch('UPDATE_PLAYER_SRC_AND_KEEP_TIME', { personalChange: true });
   },
@@ -584,28 +587,38 @@ export default {
     }
   },
 
-  HANDLE_ERROR: ({ dispatch }, e) => {
+  HANDLE_ERROR: ({ dispatch, commit, state }, e) => {
     if (isPlayerStopping) return Promise.resolve('cancelled');
-    dispatch('REPORT_PLAYBACK_DIAGNOSTIC', {
-      event: 'player-error', details: summarizePlayerError(e),
-    });
+    const details = summarizePlayerError(e);
+    dispatch('REPORT_PLAYBACK_DIAGNOSTIC', { event: 'player-error', details });
+    const videoQuotaExceeded = details?.code === 3017 && details.data?.[0] === 'video';
     const restorePaused = Boolean(isPaused());
+    // Capture the failure position before backoff or a failed reload resets the decoder.
+    // Keep a rejected lookup handled even if a coalesced/cancelled task never awaits it.
+    const savedOffset = dispatch('FETCH_PLAYER_CURRENT_TIME_MS_OR_FALLBACK');
+    Promise.resolve(savedOffset).catch(() => {});
     return streamRecovery.run(async (signal, attempt) => {
       await dispatch('REPORT_PLAYBACK_DIAGNOSTIC', {
         event: 'stream-recovery-start', details: { attempt },
       });
       throwIfAborted(signal);
-      await dispatch('UPDATE_PLAYER_SRC_AND_KEEP_TIME', { signal, restorePaused });
+      const offset = await abortable(savedOffset, signal);
+      throwIfAborted(signal);
+      if (videoQuotaExceeded) commit('SET_VIDEO_QUOTA_FALLBACK', true);
+      commit('SET_OFFSET_MS', offset);
+      await dispatch('CHANGE_PLAYER_SRC', { signal, restorePaused });
       throwIfAborted(signal);
       await dispatch('REPORT_PLAYBACK_DIAGNOSTIC', { event: 'stream-recovery-complete' });
     }, async (signal) => {
       await dispatch('REPORT_PLAYBACK_DIAGNOSTIC', { event: 'stream-recovery-exhausted' });
       throwIfAborted(signal);
       await dispatch('DISPLAY_NOTIFICATION', {
-        text: 'Playback could not recover. Check your connection, then reopen the movie to retry.',
+        text: videoQuotaExceeded
+          ? 'Your browser ran out of video buffer space. Choose a lower quality and reopen the movie.'
+          : 'Playback could not recover. Check your connection, then reopen the movie to retry.',
         color: 'error',
       }, { root: true });
-    });
+    }, { retry: !(videoQuotaExceeded && state?.videoQuotaFallback) });
   },
 
   PRESS_PLAY: async ({ commit }) => {
@@ -937,18 +950,40 @@ export default {
     await unload();
     throwIfAborted(signal);
     ensureCurrent();
-    await abortable(getRestoreTime ? load(url, offset / 1000) : load(url), signal);
+    // Let Shaka fetch the segment at the resume point. Starting at zero and seeking
+    // immediately after load can be overwritten by its initial playhead positioning.
+    const loadStartedAt = Date.now();
+    await abortable(offset > 0 ? load(url, offset / 1000) : load(url), signal);
     throwIfAborted(signal);
     ensureCurrent();
     console.debug('LOAD_PLAYER_SRC: loaded, offset:', getters.GET_OFFSET_MS);
     dispatch('REPORT_PLAYBACK_DIAGNOSTIC', { event: 'playback-loaded' });
 
-    if (offset > 0 && !getRestoreTime) {
+    if (restorePaused !== undefined && !isCasting()) {
+      await waitForVideoReady(mediaElement, signal);
+      ensureCurrent();
+      throwIfAborted(signal);
+      const landed = () => isSeekLandingValid({
+        actual: getCurrentTimeMs(),
+        target: offset,
+        elapsedMs: Date.now() - loadStartedAt,
+        paused: restorePaused,
+        rate: getPlaybackRate() || 1,
+      });
+      if (offset > 0 && !getRestoreTime && !landed()) {
+        // A receiver may ignore the start position. Try once, then let the bounded
+        // recovery policy handle a decoder that still displays the wrong frame.
+        commit('SET_SYNC_SEEK_TARGET', offset);
+        setCurrentTimeMs(offset);
+        await waitForVideoReady(mediaElement, signal);
+        ensureCurrent();
+        throwIfAborted(signal);
+        if (!landed()) throw new Error('Replacement stream missed the resume position');
+      }
+    } else if (offset > 0 && !getRestoreTime) {
       commit('SET_SYNC_SEEK_TARGET', offset);
       setCurrentTimeMs(offset);
     }
-    // Casting leaves the local video idle; readiness is handled by the receiver.
-    if (restorePaused !== undefined && !isCasting()) await waitForVideoReady(mediaElement, signal);
     throwIfAborted(signal);
     ensureCurrent();
     if (getRestoreTime) setCurrentTimeMs(getRestoreTime());
