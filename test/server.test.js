@@ -155,6 +155,17 @@ describe('server', () => {
       assert.ok(text.includes('<!doctype html>') || text.includes('<!DOCTYPE html>'));
     });
 
+    it('serves room routes with dotted room names, searches, and custom server hosts', async () => {
+      await Promise.all([
+        '/join/friends.night', '/room/friends/search/Mr.Robot', '/room/friends/player/lounge.example',
+      ].map(async (url) => {
+        const response = await request(url);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('content-type'), /text\/html/);
+        await response.body.cancel();
+      }));
+    });
+
     it('does not intercept static assets (.js)', async () => {
       const res = await request('/assets/nonexistent.js');
       // Should fall through to express.static which returns 404, not index.html

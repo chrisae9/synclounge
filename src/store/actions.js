@@ -16,16 +16,14 @@ export default {
     commit('SET_SNACKBAR_OPEN', true);
   },
 
-  FETCH_CONFIG: async ({ dispatch, commit }) => {
+  FETCH_CONFIG: async ({ commit }) => {
+    commit('SET_CONFIGURATION_FAILED', false);
     try {
       const config = await fetchJson('/config.json');
       commit('SET_CONFIGURATION', config);
     } catch (e) {
       console.error(e);
-      await dispatch('DISPLAY_NOTIFICATION', {
-        text: 'Error fetching config',
-        color: 'error',
-      });
+      commit('SET_CONFIGURATION_FAILED', true);
     }
   },
 

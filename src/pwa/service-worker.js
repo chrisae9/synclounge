@@ -33,8 +33,9 @@ self.addEventListener('fetch', (event) => {
     )));
     return;
   }
+  const roomNavigation = /^\/(?:join|room)\//.test(url.pathname);
   if (request.mode !== 'navigate' || /^\/(api|share|socket\.io)(\/|$)/.test(url.pathname)
-    || url.pathname === '/health' || /\/[^/]*\.[^/]+$/.test(url.pathname)) return;
+    || url.pathname === '/health' || (!roomNavigation && /\/[^/]*\.[^/]+$/.test(url.pathname))) return;
   const offlineResponse = async () => {
     const cache = await caches.open(CACHE_NAME);
     return await cache.match('/offline.html') || Response.error();

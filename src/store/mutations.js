@@ -33,6 +33,8 @@ export default {
     state.navigateToPlayer = navigate;
   },
 
+  SET_CONFIGURATION_FAILED: (state, failed) => { state.configurationFailed = failed; },
+
   SET_CONFIGURATION: (state, configuration) => {
     state.configuration = configuration;
   },

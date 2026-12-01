@@ -9,6 +9,8 @@ const isPlainObject = (value) => (
 );
 
 const mergeStoredValue = (current, stored) => {
+  if ((isPlainObject(current) && !isPlainObject(stored))
+    || (Array.isArray(current) && !Array.isArray(stored))) return current;
   if (!isPlainObject(stored)) {
     return stored;
   }
@@ -70,14 +72,6 @@ const readStoredState = (storage, key) => {
   }
 };
 
-const writeStoredState = (storage, key, value) => {
-  try {
-    storage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Persistence is best-effort: storage may be unavailable or over quota.
-  }
-};
-
 const getDefaultStorage = () => {
   try {
     return window.localStorage;
@@ -89,6 +83,7 @@ const getDefaultStorage = () => {
 const createPersistedState = ({
   key = 'vuex',
   paths = [],
+  accountPath,
   storage,
 } = {}) => (store) => {
   const resolvedStorage = storage ?? getDefaultStorage();
@@ -112,6 +107,9 @@ const createPersistedState = ({
     store.replaceState(restoredState);
   }
 
+  const accountOf = (snapshot) => readPath(snapshot, accountPath).value ?? null;
+  let savedAccount = accountPath ? accountOf(storedState) : null;
+  let previousSnapshot;
   store.subscribe((_mutation, state) => {
     const stateToPersist = {};
     paths.forEach((path) => {
@@ -120,7 +118,18 @@ const createPersistedState = ({
         writePath(stateToPersist, path, selected.value);
       }
     });
-    writeStoredState(resolvedStorage, key, stateToPersist);
+    try {
+      const serialized = JSON.stringify(stateToPersist);
+      if (serialized === previousSnapshot) return;
+      // Another tab may have signed out or switched accounts since this one loaded.
+      // Background mutations must never write that former account back into storage.
+      if (accountPath && accountOf(readStoredState(resolvedStorage, key)) !== savedAccount) return;
+      resolvedStorage.setItem(key, serialized);
+      previousSnapshot = serialized;
+      if (accountPath) savedAccount = accountOf(stateToPersist);
+    } catch {
+      // Persistence is best-effort: storage may be unavailable or over quota.
+    }
   });
 };
 

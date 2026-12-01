@@ -62,6 +62,56 @@ describe('createPersistedState', () => {
     });
   });
 
+  it('keeps usable module defaults when a saved container has the wrong shape', () => {
+    const store = {
+      state: {
+        settings: { sound: true }, servers: {}, blocked: [], listView: false,
+      },
+      replaceState: (state) => { store.state = state; },
+      subscribe: vi.fn(),
+    };
+    createPersistedState({
+      paths: ['settings', 'servers', 'blocked', 'listView'],
+      storage: { getItem: () => '{"settings":null,"servers":[],"blocked":{},"listView":true}' },
+    })(store);
+    expect(store.state).toEqual({
+      settings: { sound: true }, servers: {}, blocked: [], listView: true,
+    });
+  });
+
+  it('prevents a stale tab from restoring the signed-out account on its next mutation', () => {
+    let saved = JSON.stringify({ plex: { token: 'fixture' }, selectedServer: 'one' });
+    const storage = {
+      getItem: () => saved,
+      setItem: (_key, value) => { saved = value; },
+    };
+    const newTab = () => {
+      const tab = {
+        state: { plex: { token: null }, selectedServer: null },
+        replaceState: (value) => { tab.state = value; },
+        subscribe: (fn) => { tab.save = () => fn({}, tab.state); },
+      };
+      createPersistedState({ paths: ['plex.token', 'selectedServer'], accountPath: 'plex.token', storage })(tab);
+      return tab;
+    };
+    const viewing = newTab();
+    const signingOut = newTab();
+    signingOut.state.plex.token = null;
+    signingOut.state.selectedServer = null;
+    signingOut.save();
+    viewing.state.selectedServer = 'two';
+    viewing.save();
+    expect(newTab().state).toEqual({ plex: { token: null }, selectedServer: null });
+
+    const signingIn = newTab();
+    signingIn.state.plex.token = 'new-account-fixture';
+    signingIn.save();
+    signingIn.state.selectedServer = 'new-server';
+    signingIn.save();
+    viewing.save();
+    expect(newTab().state).toEqual(signingIn.state);
+  });
+
   it('ignores malformed stored JSON', () => {
     const store = {
       state: { settings: { theme: 'light' } },
