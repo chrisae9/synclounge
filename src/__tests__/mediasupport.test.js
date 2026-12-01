@@ -8,6 +8,13 @@ describe('media support detection', () => {
     vi.unstubAllGlobals();
   });
 
+  const incompleteStreams = [
+    undefined, {}, { codec: 'h264' }, { codec: 'hevc', level: 120 }, { codec: 'h264', profile: 'high' },
+  ];
+  it.each(incompleteStreams)('lets incomplete Plex metadata fall back to transcoding', (stream) => {
+    expect(isVideoSupported(stream)).toBe(false);
+  });
+
   it('uses ManagedMediaSource when MediaSource is unavailable', () => {
     const isTypeSupported = vi.fn(() => true);
     vi.stubGlobal('MediaSource', undefined);

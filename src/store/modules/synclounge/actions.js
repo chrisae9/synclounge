@@ -25,6 +25,57 @@ const getSocketEventTimeout = (rootGetters) => {
 let manualSyncRevision = 0;
 let retriedGuestStartup = null;
 
+// A guest can fail before a player exists. Keep these room diagnostics free of
+// titles, server identifiers, URLs and exception strings.
+const reportGuestStartup = (event) => {
+  if (isConnected()) emit({ eventName: 'playbackDiagnostic', data: { event } });
+};
+
+const selectHostCopy = async ({ getters, rootGetters, dispatch }, signal) => {
+  const room = getters.GET_ROOM;
+  const hostId = getters.GET_HOST_ID;
+  const { media } = getters.GET_HOST_USER;
+  const ensureCurrent = () => {
+    throwIfAborted(signal);
+    if (room !== getters.GET_ROOM || hostId !== getters.GET_HOST_ID
+      || media !== getters.GET_HOST_USER?.media) throw new DOMException('Host changed', 'AbortError');
+  };
+  const needsStartup = !rootGetters['plexclients/GET_ACTIVE_MEDIA_METADATA']
+    || rootGetters['slplayer/GET_MASK_PLAYER_STATE'];
+  if (needsStartup) reportGuestStartup('guest-media-lookup');
+  let match;
+  try {
+    match = await abortable(dispatch('plexservers/FIND_BEST_MEDIA_MATCH', {
+      ...media, signal,
+    }, { root: true }), signal);
+  } catch (error) {
+    ensureCurrent();
+    reportGuestStartup('guest-media-lookup-failed');
+    throw error;
+  }
+  ensureCurrent();
+  if (!match) {
+    const server = rootGetters['plexservers/GET_PLEX_SERVER']?.(media.machineIdentifier);
+    const enabled = rootGetters['plexservers/IS_PLEX_SERVER_ENABLED']?.(media.machineIdentifier);
+    const notice = hostPlaybackNotice(getters.GET_HOST_USER, server, enabled);
+    reportGuestStartup(notice.event);
+    return { reason: `${notice.title}. ${notice.text}` };
+  }
+  if (!rootGetters['plexclients/IS_THIS_MEDIA_PLAYING'](match)) {
+    reportGuestStartup('guest-media-start');
+    try {
+      await abortable(dispatch('PLAY_MEDIA_AND_SYNC_TIME', { ...match, signal }), signal);
+    } catch (error) {
+      ensureCurrent();
+      reportGuestStartup('guest-media-start-failed');
+      throw error;
+    }
+    ensureCurrent();
+    return { started: true };
+  }
+  return { started: false };
+};
+
 // Hold the requested party-pause state until the host confirms the matching command.
 let pendingPartyPause = null;
 let pendingPartyPauseFallbackTimeout = null;
@@ -303,6 +354,11 @@ export default {
         color: 'success',
       }, { root: true });
       ensureRoomJoinCurrent(revision);
+    }
+
+    if (!getters.AM_I_HOST && getters.GET_HOST_USER?.media) {
+      if (!syncOnJoin) reportGuestStartup('guest-joined-browsing');
+      else if (!rootGetters['settings/GET_AUTOPLAY']) reportGuestStartup('guest-autoplay-off');
     }
 
     if (syncOnJoin) {
@@ -786,7 +842,7 @@ export default {
   },
 
   MANUAL_SYNC: async ({
-    getters, dispatch, commit,
+    getters, dispatch, commit, rootGetters,
   }, { notify = false } = {}) => {
     manualSyncRevision += 1;
     const revision = manualSyncRevision;
@@ -823,23 +879,43 @@ export default {
     commit('SET_SYNC_CANCEL_TOKEN', token);
     const isCurrent = () => revision === manualSyncRevision
       && !token.signal.aborted && getters.GET_SYNC_CANCEL_TOKEN === token;
+    const hostMedia = getters.GET_HOST_USER.media;
+    const hostId = getters.GET_HOST_ID;
+    const room = getters.GET_ROOM;
+    const sameSelection = () => hostId === getters.GET_HOST_ID && room === getters.GET_ROOM
+      && hostMedia === getters.GET_HOST_USER?.media;
+    let timedOut = false;
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      token.abort('Manual sync timed out');
+    }, 30000);
     try {
       const reasonBeforeSync = unavailableReason();
       if (reasonBeforeSync) return finish('failure', reasonBeforeSync);
-      await dispatch('plexclients/SYNC', token.signal, { root: true });
+      if (hostMedia && notify && !getters.AM_I_HOST
+        && !rootGetters['plexclients/IS_THIS_MEDIA_PLAYING'](hostMedia)) {
+        const { reason } = await selectHostCopy({ getters, dispatch, rootGetters }, token.signal);
+        if (!isCurrent() || !sameSelection()) return finish('cancelled');
+        if (reason) return finish('failure', reason);
+      }
+      await abortable(dispatch('plexclients/SYNC', token.signal, { root: true }), token.signal);
       if (!isCurrent()) return finish('cancelled');
       const reasonAfterSync = unavailableReason();
       if (reasonAfterSync) return finish('failure', reasonAfterSync);
       // Refresh stored time/updatedAt only after a completed sync.
       await dispatch('PROCESS_PLAYER_STATE_UPDATE', true);
     } catch (error) {
-      if (!isCurrent()) return finish('cancelled');
+      if (timedOut) return finish('failure', 'Sync timed out. Check your Plex connection and try again.');
+      if (!isCurrent() || error?.name === 'AbortError') return finish('cancelled');
       console.error('Error in manual sync:', error);
       return finish('failure', 'Could not sync. Please try again.');
+    } finally {
+      clearTimeout(deadline);
     }
 
     if (!isCurrent()) return finish('cancelled');
     const finalReason = unavailableReason();
+    if (!finalReason && !sameSelection()) return finish('cancelled');
     return finish(finalReason ? 'failure' : 'success', finalReason);
   },
 
@@ -877,6 +953,7 @@ export default {
     // Safety timeout: abort if sync takes too long, preventing token deadlock
     const safetyTimeout = setTimeout(() => {
       if (!token.signal.aborted) {
+        reportGuestStartup('guest-media-sync-timeout');
         console.warn('SYNC_MEDIA_AND_PLAYER_STATE: aborting after 30s safety timeout');
         token.abort('Sync safety timeout');
       }
@@ -924,7 +1001,7 @@ export default {
 
     throwIfAborted(cancelSignal);
     // Host may have left the room during the await above — re-check before use
-    let hostUser = getters.GET_HOST_USER;
+    const hostUser = getters.GET_HOST_USER;
     if (!hostUser) {
       return;
     }
@@ -947,49 +1024,23 @@ export default {
       return;
     }
 
-    // Logic for deciding whether we should play somethign different
     if (rootGetters['settings/GET_AUTOPLAY']) {
-      const bestMatch = await abortable(dispatch(
-        'plexservers/FIND_BEST_MEDIA_MATCH',
-        { ...hostUser.media, signal: cancelSignal },
-        { root: true },
-      ), cancelSignal);
-      throwIfAborted(cancelSignal);
-      // Re-check host after await
-      hostUser = getters.GET_HOST_USER;
-      if (!hostUser) {
-        return;
+      let selection;
+      try {
+        selection = await selectHostCopy({ getters, dispatch, rootGetters }, cancelSignal);
+      } catch (error) {
+        if (!getters.GET_HOST_USER && !cancelSignal?.aborted) return;
+        throw error;
       }
       ensureCurrent();
-      console.debug('_SYNC_MEDIA_AND_PLAYER_STATE: match result:', {
-        hostMedia: hostUser.media?.title,
-        bestMatch: bestMatch ? { title: bestMatch.title, ratingKey: bestMatch.ratingKey } : null,
-        alreadyPlaying: bestMatch ? rootGetters['plexclients/IS_THIS_MEDIA_PLAYING'](bestMatch) : false,
-      });
-      if (bestMatch) {
-        if (!rootGetters['plexclients/IS_THIS_MEDIA_PLAYING'](bestMatch)) {
-          // If we aren't playing the best match, play it
-          await dispatch('PLAY_MEDIA_AND_SYNC_TIME', { ...bestMatch, signal: cancelSignal });
-          ensureCurrent();
-          if (getters.GET_HOST_USER.state !== 'stopped') {
-            await dispatch('_SYNC_PLAYER_STATE', cancelSignal);
-          }
-          return;
-        }
-      } else {
-        const server = rootGetters['plexservers/GET_PLEX_SERVER']?.(hostUser.media.machineIdentifier);
-        const enabled = rootGetters['plexservers/IS_PLEX_SERVER_ENABLED']?.(hostUser.media.machineIdentifier);
-        const notice = hostPlaybackNotice(hostUser, server, enabled);
-        const text = `${notice.title}. ${notice.text}`;
-        console.warn(text);
-        await dispatch('DISPLAY_NOTIFICATION', {
-          text,
-          color: 'error',
-        }, { root: true });
+      if (selection.reason) {
+        await dispatch('DISPLAY_NOTIFICATION', { text: selection.reason, color: 'error' }, { root: true });
+        return;
       }
+      if (selection.started && getters.GET_HOST_USER.state === 'stopped') return;
     }
 
-    if (hostUser.state === 'stopped') {
+    if (getters.GET_HOST_USER.state === 'stopped') {
       await stopIfNeeded();
       return;
     }

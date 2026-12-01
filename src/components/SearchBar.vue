@@ -40,6 +40,12 @@
         </v-list-item-title>
       </v-list-item>
 
+      <v-list-item
+        v-if="searchFailed"
+        role="status"
+      >
+        Some Plex servers couldn’t be searched.
+      </v-list-item>
       <v-divider v-if="query && items.length" />
 
       <template
@@ -90,6 +96,7 @@
 <script>
 import { mapActions, mapGetters } from 'vuex';
 import { CAF } from 'caf';
+import { markRaw } from 'vue';
 import contentTitle from '@/mixins/contentTitle';
 import linkwithroom from '@/mixins/linkwithroom';
 import contentLink from '@/mixins/contentlink';
@@ -119,6 +126,7 @@ export default {
 
   data: () => ({
     loading: false,
+    searchFailed: false,
     items: [],
     query: null,
     abortController: null,
@@ -210,13 +218,14 @@ export default {
     clear() {
       this.abortRequests();
       this.query = null;
+      this.searchFailed = false;
       this.items = [];
       this.loading = false;
       this.menuOpen = false;
     },
 
     async searchServersCriticalSection(signal) {
-      await Promise.all(this.servers.map(async (machineIdentifier) => {
+      const searches = await Promise.allSettled(this.servers.map(async (machineIdentifier) => {
         const serverResults = await this.SEARCH_PLEX_SERVER_HUB({
           ...this.searchParams,
           query: this.query,
@@ -224,7 +233,7 @@ export default {
           signal,
         });
 
-        if (serverResults.length) {
+        if (!signal.aborted && serverResults.length) {
           const results = [{
             serverHeader: this.GET_PLEX_SERVER(machineIdentifier).name,
             disabled: true,
@@ -239,7 +248,7 @@ export default {
         }
       }));
 
-      this.loading = false;
+      if (!signal.aborted) this.searchFailed = searches.some((result) => result.status === 'rejected');
     },
 
     async searchServersDebounced(signal) {
@@ -251,6 +260,7 @@ export default {
       this.abortRequests();
 
       this.items = [];
+      this.searchFailed = false;
       if (!this.query || !this.query.trim()) {
         this.loading = false;
         return;
@@ -258,15 +268,19 @@ export default {
 
       this.loading = true;
 
-      const controller = new AbortController();
+      const controller = markRaw(new AbortController());
       this.abortController = controller;
 
       try {
         await this.searchServersDebounced(controller.signal);
       } catch (e) {
         if (!controller.signal.aborted) {
-          this.loading = false;
           throw e;
+        }
+      } finally {
+        if (this.abortController === controller) {
+          this.abortController = null;
+          this.loading = false;
         }
       }
     },

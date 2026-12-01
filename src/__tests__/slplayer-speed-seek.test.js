@@ -61,6 +61,13 @@ const {
   isPaused, isBuffering,
 } = await import('@/player');
 
+it('reports a genuine seek to the start instead of the last resume offset', () => {
+  getCurrentTimeMs.mockReturnValueOnce(0);
+  expect(slplayerActions.FETCH_PLAYER_CURRENT_TIME_MS_OR_FALLBACK({
+    getters: { GET_MASK_PLAYER_STATE: false, GET_OFFSET_MS: 242000 },
+  })).toBe(0);
+});
+
 describe('REFRESH_PLAYER_STATE', () => {
   beforeEach(() => {
     vi.clearAllMocks();

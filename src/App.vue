@@ -53,7 +53,21 @@
               class="pt-4 text-center"
             >
               <v-col>
+                <v-alert
+                  v-if="configurationFailed"
+                  type="error"
+                  variant="tonal"
+                  title="Couldn’t load SyncLounge"
+                >
+                  Check your connection and try again.
+                  <div class="mt-3">
+                    <v-btn @click="retryStartup">
+                      Retry connection
+                    </v-btn>
+                  </div>
+                </v-alert>
                 <v-progress-circular
+                  v-else
                   indeterminate
                   size="60"
                   color="primary"
@@ -131,7 +145,7 @@ export default {
   }),
 
   computed: {
-    ...mapState(['isLeftSidebarOpen']),
+    ...mapState(['isLeftSidebarOpen', 'configurationFailed']),
     ...mapGetters([
       'GET_UP_NEXT_POST_PLAY_DATA',
       'GET_CONFIG',
@@ -243,6 +257,8 @@ export default {
   },
 
   methods: {
+    retryStartup() { window.location.reload(); },
+
     rememberAuthRedirect() {
       const redirect = getSignInRoute(this.$route).query?.redirect
         || (this.$route.name === 'SignIn' ? this.$route.query.redirect : null);

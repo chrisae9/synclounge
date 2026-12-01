@@ -51,39 +51,37 @@ app.config.errorHandler = (err) => {
   });
 };
 
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to) => {
   if (!store.getters.GET_CONFIG) {
     await store.dispatch('FETCH_CONFIG');
+    if (!store.getters.GET_CONFIG) return false;
 
     // This will only happen once per refresh of the page
     if (shouldApplyAutojoin(to, store.getters.GET_CONFIG)) {
-      next({
-        name: 'RoomJoin',
-        params: store.getters.GET_CONFIG.autojoin,
-      });
-      return;
+      return { name: 'RoomJoin', params: store.getters.GET_CONFIG.autojoin };
     }
   }
 
   if (store.getters['plex/IS_UNAUTHORIZED']
     && to.matched.some((record) => record.meta.requiresAuth)) {
-    next(getSignInRoute(to));
-  } else if (!store.getters['plex/GET_PLEX_AUTH_TOKEN']
+    return getSignInRoute(to);
+  }
+  if (!store.getters['plex/GET_PLEX_AUTH_TOKEN']
     && to.matched.some((record) => record.meta.requiresPlexToken)) {
-    next({ name: 'SignIn' });
-  } else if (to.matched.some((record) => record.meta.requiresNoAuth)
+    return { name: 'SignIn' };
+  }
+  if (to.matched.some((record) => record.meta.requiresNoAuth)
     && store.getters['plex/GET_PLEX_AUTH_TOKEN'] && store.getters['plex/IS_USER_AUTHORIZED']) {
-    next({ name: 'RoomCreation' });
-  } else if (shouldRedirectProtectedRoute(to, {
+    return { name: 'RoomCreation' };
+  }
+  if (shouldRedirectProtectedRoute(to, {
     inRoom: store.getters['synclounge/IS_IN_ROOM'],
     server: store.getters['synclounge/GET_SERVER'],
     room: store.getters['synclounge/GET_ROOM'],
   }, isConnected())) {
-    next(getRoomJoinRedirect(to));
-  } else {
-    next(getEmptyPlayerRedirect(to, store.getters['plexclients/GET_ACTIVE_MEDIA_METADATA'])
-      || undefined);
+    return getRoomJoinRedirect(to);
   }
+  return getEmptyPlayerRedirect(to, store.getters['plexclients/GET_ACTIVE_MEDIA_METADATA']) || undefined;
 });
 
 const stopPwa = startPwa({

@@ -6,6 +6,7 @@ const state = () => ({
 
   background: null,
   configuration: null,
+  configurationFailed: false,
 
   isLeftSidebarOpen: false,
   isRightSidebarOpen: false,

@@ -116,7 +116,7 @@ function injectOgTags(html, meta) {
     '',
   );
 
-  return cleaned.replace('</head>', `    ${tags}\n  </head>`);
+  return cleaned.replace('</head>', () => `    ${tags}\n  </head>`);
 }
 
 // --- In-memory rate limiter (sliding window, no external deps) ---
@@ -288,8 +288,9 @@ const preStaticInjection = (router) => {
     // Only handle GET requests
     if (req.method !== 'GET') return next();
 
-    // Skip file extensions (static assets)
-    if (STATIC_EXT_RE.test(req.path)) return next();
+    // Room routes can end with a dotted room name, search term, or custom server hostname.
+    const roomNavigation = /^\/(?:join|room)\//.test(req.path);
+    if (!roomNavigation && STATIC_EXT_RE.test(req.path)) return next();
 
     // Skip API, socket.io, and share routes (already handled above)
     if (req.path.startsWith('/socket.io')

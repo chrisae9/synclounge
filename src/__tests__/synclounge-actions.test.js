@@ -57,6 +57,10 @@ describe('synclounge actions', () => {
       text: expect.stringContaining('share the movie’s library'), color: 'error',
     }, { root: true });
     expect(dispatch).not.toHaveBeenCalledWith('PLAY_MEDIA_AND_SYNC_TIME', expect.anything());
+    expect(dispatch).not.toHaveBeenCalledWith('_SYNC_PLAYER_STATE', expect.anything());
+    expect(socketMocks.emit).toHaveBeenCalledWith({
+      eventName: 'playbackDiagnostic', data: { event: 'guest-server-unlisted' },
+    });
   });
 
   it('clears the previous room synchronization preset on disconnect', async () => {

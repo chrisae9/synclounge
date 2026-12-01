@@ -184,6 +184,7 @@ const store = createStore({
         REMOVE_USER(state, id) { delete state.users[id]; },
       },
       actions: {
+        MANUAL_SYNC() { globalThis.dispatchEvent(new Event('fixture-manual-sync')); },
         FETCH_SERVERS_HEALTH() {},
         DISCONNECT_IF_CONNECTED() {},
         SET_AND_CONNECT_AND_JOIN_ROOM() {},
@@ -199,6 +200,10 @@ const store = createStore({
     },
   },
 });
+if (previewScenario === 'guest-playback') {
+  users['user-1'].media = { title: 'Fixture movie', machineIdentifier: 'unshared', ratingKey: '42' };
+  store.commit('synclounge/SET_PREVIEW_HOST', 'user-1');
+}
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
@@ -207,6 +212,9 @@ const router = createRouter({
     path: i ? `/${name}` : '/', name, component: { render: () => null },
   })),
 });
+if (previewScenario === 'guest-playback') {
+  await router.push({ name: 'PlexHome', query: { playback: 'unavailable' } });
+}
 const app = createApp(Preview, { poster: image('SAMPLE MOVIE') });
 app.use(store).use(router).use(vuetify);
 app.directive('chat-scroll', {});

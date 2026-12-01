@@ -283,6 +283,7 @@ describe('room preview authorization', () => {
     const hostPreview = {
       ...hostMedia,
       title: 'Host Movie',
+      summary: 'Tickets for two cost $$20.',
       year: 2026,
       type: 'movie',
       posterUrl: `${posterFixtureBase}/host.jpg`,
@@ -317,6 +318,7 @@ describe('room preview authorization', () => {
     try {
       const hostHtml = await getJoinHtml(roomId);
       assert.ok(hostHtml.includes('Host Movie (2026)'));
+      assert.ok(hostHtml.includes('Tickets for two cost $$20.'));
       assert.ok(hostHtml.includes(`/share/room-poster/${roomId}`));
       const hostPosterUrl = getOgImageUrl(hostHtml);
       assert.ok(hostPosterUrl);
