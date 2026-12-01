@@ -166,8 +166,13 @@ export const createEventHandlers = ({ state: socketState, actions }) => {
     const diagnostic = sanitizePlaybackDiagnostic(data);
     if (!diagnostic) return;
     diagnostic.room = getUserRoomId(socket.id);
+    logSocket({
+      socketId: socket.id,
+      message: `playback-diagnostic ${JSON.stringify(diagnostic)}`,
+    });
+    if (!diagnostic.playback) return;
     const user = getRoomUserData(socket.id);
-    const playback = diagnostic.playback || {};
+    const { playback } = diagnostic;
     const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
     const health = {
       updatedAt: Date.now(),
@@ -180,10 +185,6 @@ export const createEventHandlers = ({ state: socketState, actions }) => {
     user.health = health;
     emitToSocketRoom({
       server, socketId: socket.id, eventName: 'participantHealth', data: { id: socket.id, health },
-    });
-    logSocket({
-      socketId: socket.id,
-      message: `playback-diagnostic ${JSON.stringify(diagnostic)}`,
     });
   };
 

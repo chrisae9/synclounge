@@ -127,6 +127,40 @@ describe('decoder landing regression harness', () => {
       - context.rootGetters['synclounge/GET_ADJUSTED_HOST_TIME']())).toBeLessThan(500);
   });
 
+  it('recovers Firefox stuck seeking at the right timestamp without replaying from zero', async () => {
+    const { seek, notifications } = setup();
+    const target = 77987;
+    decoder.video.paused = true;
+    decoder.video.readyState = 1;
+    decoder.delayMs = 60000;
+    decoder.bufferEnd = 0;
+    const player = decoder.getPlayer;
+    // The old MSE source never produces a frame; the replacement only decodes
+    // at the requested segment when Shaka receives that offset in load().
+    decoder.getPlayer = () => {
+      const original = player();
+      return {
+        ...original,
+        load: async (url, start) => {
+          await original.load(url, start);
+          decoder.setPosition(start || 0);
+          decoder.video.readyState = 4;
+        },
+      };
+    };
+    const pending = seek(target);
+    await vi.advanceTimersByTimeAsync(14500);
+    expect(decoder.loads).toBe(0);
+    expect(decoder.video.seeking).toBe(true);
+    expect(decoder.video.currentTime * 1000).toBe(target);
+    await vi.advanceTimersByTimeAsync(16500);
+    await pending;
+    expect(decoder.loads).toBe(1);
+    expect(decoder.video.currentTime * 1000).toBe(target);
+    expect(decoder.video.seeking).toBe(false);
+    expect(notifications).toHaveLength(0);
+  });
+
   it('waits for a late landing even if currentTime initially equals the requested target', async () => {
     const { seek } = setup();
     decoder.delayMs = 900;

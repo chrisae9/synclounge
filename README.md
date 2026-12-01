@@ -52,7 +52,9 @@ The host can choose Strict (0.5 seconds), Balanced (3 seconds), or Relaxed (7 se
 
 Buffering popups are off by default. Enable them under Settings → Notifications without changing playback diagnostics. Menu → Report a problem copies a bounded report for sharing with the host, without requiring GitHub. Include what happened and the report’s timestamp; Plex/transcode session identifiers connect it to server logs. Raw error messages, credentials, and chat are excluded. GitHub issue creation is optional and requires pasting the report into the issue.
 
-If the player cannot start, use **Retry playback** to start a fresh attempt. Leaving the player cancels pending startup. **Manual sync** reports success only after synchronization and a state refresh complete; if the room is disconnected or the host has no usable playback, reconnect or wait for the host before retrying. A superseded sync stays quiet.
+If you joined a room and the movie never opened, choose **Sync with host** in the watch-party drawer. SyncLounge looks for a playable copy on your enabled Plex servers. If a library needs to be shared, refresh your Plex servers after gaining access and choose **Retry host playback**. [Guest recovery screen](docs/screenshots/guest-playback-retry.png)
+
+If player initialization fails, **Retry playback** starts a fresh attempt. Leaving the player cancels pending startup. When a browser exhausts its video buffer, SyncLounge requests a smaller stream for that movie and checks that playback resumes at the saved position. Your preferred quality still applies to subsequent movies.
 
 Playback controls stay in the bottom toolbar without a large central play/pause button. If autoplay starts muted, use **Click to unmute** in the player’s upper-right corner. Subtitle and quality changes are personal to the viewer and should not pause or seek other room members. Unsupported selected audio tracks are transcoded when needed; Plex server access and transcoding capacity are still required.
 

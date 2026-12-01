@@ -31,7 +31,7 @@ const getH264Mime = ({ profile, level }) => {
   // Note: I'm ignoring the constraint_set flags because I appear I don't really need to set them
   // and it looks like the microsoft profiles may set them too
 
-  const ee = level.toString(16).padStart(2, '0');
+  const ee = Number(level).toString(16).padStart(2, '0');
 
   return `video/mp4; codecs="avc1.${ppcc}${ee}"`;
 };
@@ -81,7 +81,14 @@ const getH265Mime = ({ profile, level }) => {
 };
 
 export const getVideoSupportDetails = (videoStream) => {
-  const { codec } = videoStream;
+  const { codec, profile, level } = videoStream || {};
+  // An unanalyzed Plex file may omit stream, profile or level. Request a
+  // transcode instead of throwing before we can send the Plex decision request.
+  if (!codec || (['h264', 'hevc', 'h265', 'hev1'].includes(codec)
+    && (typeof profile !== 'string' || !profile.trim()
+      || !Number.isInteger(Number(level)) || Number(level) <= 0))) {
+    return { codec, mime: null, supported: false };
+  }
   let mime;
   switch (codec) {
     case 'h264': {

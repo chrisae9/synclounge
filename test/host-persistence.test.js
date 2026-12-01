@@ -134,6 +134,49 @@ describe('durable room ownership', () => {
     } finally { await room.cleanup(); }
   });
 
+  it('preserves the personal sync preset across a server restart', async () => {
+    const room = await fixture();
+    try {
+      const host = await room.join('host');
+      const changed = nextEvent(host.socket, 'setSyncPreset');
+      host.socket.emit('setSyncPreset', 'personal');
+      await changed;
+      await room.restart();
+      const returning = await room.join('host', host.token);
+      assert.equal(returning.data.syncPreset, 'personal');
+    } finally { await room.cleanup(); }
+  });
+
+  it('hands a playing room to a viewer watching the same item when the host leaves', async () => {
+    const room = await fixture();
+    try {
+      const host = await room.join('host');
+      const idle = await room.join('idle', null, { state: 'stopped', media: null });
+      await room.join('other-film', null, { media: { ...media, ratingKey: 'other-film' } });
+      await room.join('paused', null, { state: 'paused' });
+      const watching = await room.join('watching');
+      const left = nextEvent(idle.socket, 'userLeft');
+      host.socket.close();
+      assert.equal((await left).newHostId, watching.socket.id);
+    } finally { await room.cleanup(); }
+  });
+
+  it('keeps a guest watching the same film on another Plex server ahead of an idle guest', async () => {
+    const room = await fixture();
+    try {
+      const guid = 'plex://movie/123456789012345678901234';
+      const host = await room.join('host', null, { media: { ...media, guid } });
+      const idle = await room.join('idle', null, { state: 'stopped', media: null });
+      await room.join('unrelated', null, { media: { ...media, machineIdentifier: 'elsewhere' } });
+      const guest = await room.join('guest', null, {
+        media: { machineIdentifier: 'another-server', ratingKey: '42', guid },
+      });
+      const left = nextEvent(idle.socket, 'userLeft');
+      host.socket.close();
+      assert.equal((await left).newHostId, guest.socket.id);
+    } finally { await room.cleanup(); }
+  });
+
   it('lets an explicit host transfer revoke the old restart claim', async () => {
     const room = await fixture();
     try {

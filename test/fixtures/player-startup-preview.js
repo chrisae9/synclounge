@@ -91,3 +91,32 @@ globalThis.document.querySelector('#load').addEventListener('click', async () =>
     result.textContent = `FAIL: ${error.message}`;
   }
 });
+
+if (new URLSearchParams(globalThis.location.search).has('recovery')) {
+  const id = 'recovery-fixture';
+  const media = {
+    type: 'movie',
+    title: 'Recovery scenes',
+    key: '/library/metadata/1',
+    ratingKey: '1',
+    machineIdentifier: id,
+    Media: [{ Part: [{ id: 1, Stream: [{ streamType: 1, codec: 'hevc', bitrate: 32752 }] }] }],
+  };
+  store.commit('plexservers/ADD_PLEX_SERVER', {
+    clientIdentifier: id, chosenConnection: { uri: globalThis.location.origin },
+  });
+  store.commit('plexclients/SET_ACTIVE_SERVER_ID', id);
+  store.commit('plexclients/SET_ACTIVE_MEDIA_METADATA', media);
+  const button = globalThis.document.createElement('button');
+  button.textContent = 'Simulate video quota error';
+  globalThis.document.querySelector('#result').after(button);
+  await getRawPlayer().load('/test/fixtures/recovery-scenes.mpd', 77.964);
+  button.onclick = async () => {
+    const recovery = await store.dispatch('slplayer/HANDLE_ERROR', {
+      detail: {
+        code: 3017, category: 3, severity: 2, data: ['video'],
+      },
+    });
+    result.textContent = `Recovery: ${recovery}`;
+  };
+}

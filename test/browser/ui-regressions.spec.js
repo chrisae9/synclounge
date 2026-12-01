@@ -87,3 +87,18 @@ test('player starts without a central button and unmute stays inside the player'
   await expect.poll(() => page.locator('video').evaluate((video) => video.currentTime))
     .toBeGreaterThan(resumedAt + 0.2);
 });
+
+test('guest without a shared movie can read the reason and retry host playback', async ({ page }, testInfo) => {
+  await page.goto('/test/fixtures/ui-preview.html?view=browse&presentation=1&scenario=guest-playback');
+  const notice = page.getByRole('alert').filter({ hasText: 'Host movie isn’t available to your Plex account' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('share the movie’s library');
+  const retry = notice.getByRole('button', { name: 'Retry host playback' });
+  await expect(retry).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('guest-playback.png') });
+  const requested = page.evaluate(() => new Promise((resolve) => {
+    globalThis.addEventListener('fixture-manual-sync', () => resolve(true), { once: true });
+  }));
+  await retry.click();
+  expect(await requested).toBe(true);
+});

@@ -42,6 +42,7 @@ const state = () => ({
   isChangingSource: false,
   isPlayQueueTransitioning: false,
   forceTranscodeRetry: false,
+  videoQuotaFallback: false,
   forceBurnSubtitles: false,
   allowDirectPlay: true,
   autoplayBlocked: false,

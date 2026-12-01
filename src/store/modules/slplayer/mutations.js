@@ -32,6 +32,11 @@ export default {
 
   SET_MEDIA_INDEX: (state, index) => {
     state.mediaIndex = index;
+    state.videoQuotaFallback = false;
+  },
+
+  SET_VIDEO_QUOTA_FALLBACK: (state, enabled) => {
+    state.videoQuotaFallback = enabled;
   },
 
   SET_PLEX_DECISION: (state, decision) => {

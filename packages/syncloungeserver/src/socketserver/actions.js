@@ -1,7 +1,7 @@
 export const createActions = (socketState) => {
   const {
     isUserInARoom, getRoomUserData, getUserRoomId, makeUserHost, getSocketCount, getRoomSize,
-    getRoomSocketIds, removeUser, isRoomEmpty, removeRoom, getAnySocketIdInRoom, getRoomCount,
+    getRoomSocketIds, removeUser, isRoomEmpty, removeRoom, getNextHostId, getRoomCount,
     generateAndSetSocketLatencySecret, formatUserData, getRoomHostId, getJoinedUserCount,
     clearSocketLatencyInterval, setSocketLatencyIntervalId,
   } = socketState;
@@ -78,6 +78,7 @@ export const createActions = (socketState) => {
   const removeUserAndUpdateRoom = ({ server, socketId, preserveRecovery = false }) => {
     const roomId = getUserRoomId(socketId);
 
+    const departingUser = getRoomUserData(socketId);
     removeUser(socketId);
 
     if (isRoomEmpty(roomId)) {
@@ -90,7 +91,7 @@ export const createActions = (socketState) => {
 
     if (getRoomHostId(roomId) === socketId) {
       // Make someone else host
-      const desiredHostId = getAnySocketIdInRoom(roomId);
+      const desiredHostId = getNextHostId(roomId, departingUser);
       makeUserHost(desiredHostId, { preserveRecovery: true });
 
       logSocket({

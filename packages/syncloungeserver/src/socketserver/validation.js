@@ -1,5 +1,7 @@
 const PLAYER_STATES = new Set(['buffering', 'paused', 'playing', 'stopped']);
 
+export const isSyncPreset = (value) => ['strict', 'balanced', 'relaxed', 'personal'].includes(value);
+
 export class ValidationError extends Error {}
 
 const fail = (eventName, message) => {
@@ -189,7 +191,7 @@ const validators = {
   transferHost: (eventName, data) => assertString(eventName, 'socketId', data, { min: 1, max: 256 }),
   sendMessage: (eventName, data) => assertString(eventName, 'text', data, { min: 1, max: 2000 }),
   setSyncPreset: (eventName, data) => {
-    if (!['strict', 'balanced', 'relaxed', 'personal'].includes(data)) fail(eventName, 'invalid sync preset');
+    if (!isSyncPreset(data)) fail(eventName, 'invalid sync preset');
   },
   setPartyPausingEnabled: (eventName, data) => assertBoolean(eventName, 'enabled', data),
   setAutoHostEnabled: (eventName, data) => assertBoolean(eventName, 'enabled', data),
